@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "erp-mcp-server": {
+      "command": "node",
+      "args": ["<替换为 mcp-server/dist/index.js 的绝对路径，例如 D:/code/cf-erp/mcp-server/dist/index.js>"],
+      "env": {
+        "ERP_BASE_URL": "<替换为 ERP 服务地址，如 https://your-erp.workers.dev 或 http://127.0.0.1:8787>",
+        "ERP_USERNAME": "admin",
+        "ERP_PASSWORD": "<替换为 ERP 登录密码>"
+      }
+    }
+  }
+}

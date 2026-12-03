@@ -1,0 +1,24 @@
+{
+  "name": "erp-mcp-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Cloud ERP (cf-erp) MCP Server - 让 AI Agent 通过 MCP 协议使用进销存 ERP 的全部功能",
+  "main": "dist/index.js",
+  "bin": {
+    "erp-mcp-server": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
+  }
+}

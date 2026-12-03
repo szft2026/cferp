@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cf-erp",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-09-01",
+  // 让 esbuild 以文本方式内嵌 schema.sql
+  "rules": [{ "type": "Text", "globs": ["**/*.sql"], "fallthrough": true }],
+  // 前端静态文件，非 /api 路径直接走静态资源，未命中回退 index.html
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // 部署前先 `npx wrangler d1 create cf-erp`，把返回的 database_id 填到这里
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "cf-erp",
+      "database_id": "4216ecc8-a25e-4379-a3ba-db474bf4e2f7"
+    }
+  ],
+  // 不设 ADMIN_PASSWORD：src/auth.ts:40 有 `|| 'admin123'` 兜底，行为不变。
+  // 定时触发器（默认每天 UTC 18:00，即北京时间凌晨 02:00 自动执行一次）
+  "triggers": {
+    "crons": ["0 18 * * *"]
+  }
+}

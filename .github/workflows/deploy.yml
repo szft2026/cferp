@@ -1,0 +1,202 @@
+name: Deploy to Cloudflare
+
+# 单账号全自动部署：推送到 main 即部署
+# 需要配置的 Secrets（Settings → Secrets and variables → Actions）：
+#   CF_API_TOKEN    必填  Cloudflare API Token（Workers Scripts:Edit + D1:Edit）
+#   CF_ACCOUNT_ID   必填  Cloudflare 账号 ID（32 位十六进制）
+#   ADMIN_PASSWORD  选填  仅在首次部署（users 表为空）时写入管理员密码
+# 不需要手动填 database_id —— 工作流会自动查找或创建 D1 并写进配置。
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.gitignore'
+  workflow_dispatch:
+
+concurrency:
+  group: cf-deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  D1_NAME: cf-erp
+  WORKER_NAME: cf-erp
+
+jobs:
+  deploy:
+    name: Build & Deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: 检查必填 Secrets
+        id: check
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+        run: |
+          miss=""
+          [ -n "$CF_API_TOKEN" ]  || miss="$miss CF_API_TOKEN"
+          [ -n "$CF_ACCOUNT_ID" ] || miss="$miss CF_ACCOUNT_ID"
+          if [ -n "$miss" ]; then
+            echo "::warning title=跳过部署::缺少 Secrets:$miss。请在 Settings → Secrets and variables → Actions 中添加后重新运行。本次跳过部署，仓库内容与线上服务均不受影响。"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Secrets 已配置，继续部署"
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 安装依赖
+        if: steps.check.outputs.ok == 'true'
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            npm install --no-audit --no-fund
+          fi
+
+      - name: 解析或创建 D1 数据库
+        id: d1
+        if: steps.check.outputs.ok == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          ID=$(npx wrangler d1 list --json | node -e "
+            let s = '';
+            process.stdin.on('data', d => s += d).on('end', () => {
+              // wrangler 可能在 JSON 前打印警告行，逐个 '[' 位置尝试解析
+              let arr = null;
+              for (let i = s.indexOf('['); i !== -1; i = s.indexOf('[', i + 1)) {
+                try { arr = JSON.parse(s.slice(i)); break } catch { }
+              }
+              const name = process.env.D1_NAME;
+              const hit = Array.isArray(arr) ? arr.find(x => x && x.name === name) : null;
+              process.stdout.write(hit ? String(hit.uuid) : '');
+            });
+          ")
+          if [ -z "$ID" ]; then
+            echo "未找到 $D1_NAME，正在创建..."
+            OUT=$(npx wrangler d1 create "$D1_NAME")
+            echo "$OUT"
+            ID=$(printf '%s' "$OUT" | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -1)
+          fi
+          if [ -z "$ID" ]; then
+            echo "::error::无法获得 database_id，请检查 token 是否有 D1:Edit 权限"
+            exit 1
+          fi
+          echo "database_id = $ID"
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+
+      - name: 写入 database_id 到配置
+        if: steps.check.outputs.ok == 'true'
+        run: node scripts/patch-d1-id.mjs "${{ steps.d1.outputs.id }}"
+
+      - name: 远程建表（幂等）
+        if: steps.check.outputs.ok == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+        run: npx wrangler d1 execute "$D1_NAME" --remote --file=src/schema.sql -y
+
+      - name: 首次部署时写入管理员密码
+        id: admin
+        env:
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+        if: steps.check.outputs.ok == 'true' && env.ADMIN_PASSWORD != ''
+        run: |
+          set -euo pipefail
+          CNT=$(npx wrangler d1 execute "$D1_NAME" --remote -y --json \
+            --command "SELECT COUNT(*) AS c FROM users" \
+            | node -e "
+              let s = '';
+              process.stdin.on('data', d => s += d).on('end', () => {
+                let arr = null;
+                for (let i = s.indexOf('['); i !== -1; i = s.indexOf('[', i + 1)) {
+                  try { arr = JSON.parse(s.slice(i)); break } catch { }
+                }
+                const c = arr?.[0]?.results?.[0]?.c;
+                process.stdout.write(c === undefined ? 'ERR' : String(c));
+              });
+            ")
+          if [ "$CNT" != "0" ]; then
+            echo "已有 $CNT 个用户，跳过密码写入（不会覆盖你后来改的密码）"
+            exit 0
+          fi
+          # 与 src/auth.ts 的 sha256() 保持一致：SHA-256 → base64url
+          HASH=$(node -e "const c=require('crypto');const h=c.createHash('sha256').update(process.env.ADMIN_PASSWORD).digest('base64');process.stdout.write(h.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''))")
+          npx wrangler d1 execute "$D1_NAME" --remote -y \
+            --command "INSERT INTO users (username, name, password, role, status, note) VALUES ('admin', '超级管理员', '$HASH', 'admin', 1, '系统默认超级管理员')"
+          echo "已创建管理员账号 admin"
+
+      - name: 注入构建版本号（破缓存）
+        if: steps.check.outputs.ok == 'true'
+        run: sed -i "s/BUILD_VERSION/${{ github.run_id }}/g" public/index.html
+
+      - name: 部署 Worker
+        id: deploy
+        if: steps.check.outputs.ok == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+        run: |
+          set -o pipefail
+          npx wrangler deploy 2>&1 | tee deploy.log
+          URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1 || true)
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "部署地址: $URL"
+
+      - name: 健康检查
+        if: steps.check.outputs.ok == 'true'
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          if [ -z "$URL" ]; then
+            echo "::warning::未从部署日志中解析到地址，跳过健康检查"
+            exit 0
+          fi
+          for i in $(seq 1 10); do
+            if curl -fsS --max-time 10 "$URL/api/health"; then
+              echo ""
+              echo "健康检查通过"
+              exit 0
+            fi
+            echo "第 $i 次未通过，3 秒后重试..."
+            sleep 3
+          done
+          echo "::error::健康检查失败：$URL/api/health"
+          exit 1
+
+      - name: 写入运行摘要
+        if: always()
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+          DB_ID: ${{ steps.d1.outputs.id }}
+        run: |
+          {
+            echo "## Cloudflare 部署结果"
+            echo ""
+            echo "| 项目 | 值 |"
+            echo "|---|---|"
+            echo "| 提交 | \`${{ github.sha }}\` |"
+            echo "| 站点 | ${URL:-（未解析到）} |"
+            echo "| D1 database_id | \`${DB_ID:-（未获取）}\` |"
+            echo "| 触发方式 | ${{ github.event_name }} |"
+            echo "| 部署状态 | ${{ steps.check.outputs.ok == 'true' && '已部署' || '跳过（缺少 Secrets）' }} |"
+          } >> "$GITHUB_STEP_SUMMARY"

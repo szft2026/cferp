@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <title>Ft ERP</title>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#3c3b37"/>
+  <g transform="translate(4 4) scale(0.8)">
+    <!-- F -->
+    <path fill="#fcfcfc" d="M8 8 H81 V43 H42 V58 H81 V92 H42 V143 H8 Z"/>
+    <!-- t（含右下弯钩） -->
+    <path fill="#fcfcfc" d="M86 43 H116 V58 H141 V92 H116 V111 H141 V143 H113 A40.9 40.9 0 0 1 88 111 H86 Z"/>
+    <!-- 红色方块 -->
+    <rect x="86" y="8" width="31" height="35" fill="#e55b37"/>
+  </g>
+</svg>

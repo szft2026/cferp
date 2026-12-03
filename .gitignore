@@ -1,0 +1,12 @@
+node_modules/
+.wrangler/
+.dev.vars
+dist/
+tools/backup-*.sql
+tools/inv_balance_truth.json
+tools/contact_debt_truth.json
+tools/import.sql
+
+# MCP 服务端的编译产物需要随仓库分发（开箱即用，使用者无需构建）
+!mcp-server/dist/
+!mcp-server/dist/**
