@@ -12,7 +12,7 @@ export function registerPartyTools(server) {
     }, async (args) => toolCall(() => req({ method: 'GET', path: '/api/parties', query: { type: args?.type } })));
     server.registerTool('erp_create_party', {
         title: '新建往来单位（供应商/客户）',
-        description: '新建往来单位（POST /api/parties）。【必填】type（supplier 或 customer，缺一不可）、name 名称。【可选】phone 电话、address 地址、contact_man 联系人、note 备注、opening_debt 期初欠款（≥0：客户=客户欠我、供应商=我欠供应商；会直接计入当前欠款）。',
+        description: '新建往来单位（POST /api/parties）。【必填】type（supplier 或 customer，缺一不可）、name 名称。【可选】phone 电话、address 地址、contact_man 联系人、note 备注、opening_debt 期初欠款（≥0：客户=客户欠我、供应商=我欠供应商；会直接计入当前欠款）。⚠ 同类型下名称不可重复：已有同名客户/同名供应商会返回 422，请先用 erp_list_parties 确认（同一名称可以既是客户又是供应商）。',
         inputSchema: {
             type: z.enum(['supplier', 'customer']).describe('【必填】类型：supplier=供应商 / customer=客户'),
             name: z.string().describe('【必填】单位名称，不能为空'),
@@ -26,7 +26,7 @@ export function registerPartyTools(server) {
     }, async (args) => toolCall(() => req({ method: 'POST', path: '/api/parties', body: args })));
     server.registerTool('erp_update_party', {
         title: '修改往来单位',
-        description: '修改往来单位（PUT /api/parties/:id，全量替换）。【必填】id、name。⚠ 未传字段（phone/address/contact_man/note）会被清空、opening_debt 归 0，修改前请先用 erp_list_parties 查当前值并整体回传。修改期初欠款后系统自动重算欠款余额。type 不可修改（需新建）。',
+        description: '修改往来单位（PUT /api/parties/:id，全量替换）。【必填】id、name。⚠ 同类型下名称不可重复：改成已存在的客户/供应商名称会返回 422。⚠ 未传字段（phone/address/contact_man/note）会被清空、opening_debt 归 0，修改前请先用 erp_list_parties 查当前值并整体回传。修改期初欠款后系统自动重算欠款余额。type 不可修改（需新建）。',
         inputSchema: {
             id: zId,
             name: z.string().describe('【必填】名称，不能为空'),

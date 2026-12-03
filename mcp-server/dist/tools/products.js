@@ -12,7 +12,7 @@ export function registerProductTools(server) {
     // 新建商品
     server.registerTool('erp_create_product', {
         title: '新建商品',
-        description: '新建商品（POST /api/products）。【必填】name 商品名称。【可选】sku 编号（留空自动按最大数字编号+1 顺排）、barcode 条码、category 分类、unit 单位（默认"件"）、initial_stock 期初库存（数字≥0）、initial_cost 期初库存单价（成本基准，≥0）、sale_price 售价（≥0）、low_stock 低库存预警阈值（≥0）、no_stock（true=服务类商品：不跟踪库存，期初库存与预警自动置 0）。返回新商品 id。',
+        description: '新建商品（POST /api/products）。【必填】name 商品名称。【可选】sku 编号（留空自动按最大数字编号+1 顺排）、barcode 条码、category 分类、unit 单位（默认"件"）、initial_stock 期初库存（数字≥0）、initial_cost 期初库存单价（成本基准，≥0）、sale_price 售价（≥0）、low_stock 低库存预警阈值（≥0）、no_stock（true=服务类商品：不跟踪库存，期初库存与预警自动置 0）。⚠ 名称不可重复：同名商品会返回 422，如需区分规格请在名称后加后缀。返回新商品 id。',
         inputSchema: {
             name: z.string().describe('【必填】商品名称，不能为空'),
             sku: z.string().optional().describe('商品编号；留空自动顺排（当前最大数字编号+1）'),
@@ -30,7 +30,7 @@ export function registerProductTools(server) {
     // 编辑商品
     server.registerTool('erp_update_product', {
         title: '编辑商品',
-        description: '编辑商品（PUT /api/products/:id，【全量替换语义】）。【必填】id 商品 id、name 名称。⚠ 重要：未传字段会被重置为默认值（如不传 sku/barcode/category 会被清空、sale_price 归 0）——修改前应先用 erp_list_products 查当前值，把需要保留的字段一并传回。【可选】sku、barcode、category、unit、sale_price、low_stock、archived（true=停用商品，有流水不能删除时可停用）、no_stock、avg_cost（传 ≥0 的值 = 手动锁定成本，此后不随采购自动重算）、cost_manual（传 false = 解除锁定恢复自动重算）。',
+        description: '编辑商品（PUT /api/products/:id，【全量替换语义】）。【必填】id 商品 id、name 名称。⚠ 名称不可重复：改成其他商品已用的名称会返回 422。⚠ 重要：未传字段会被重置为默认值（如不传 sku/barcode/category 会被清空、sale_price 归 0）——修改前应先用 erp_list_products 查当前值，把需要保留的字段一并传回。【可选】sku、barcode、category、unit、sale_price、low_stock、archived（true=停用商品，有流水不能删除时可停用）、no_stock、avg_cost（传 ≥0 的值 = 手动锁定成本，此后不随采购自动重算）、cost_manual（传 false = 解除锁定恢复自动重算）。',
         inputSchema: {
             id: z.number().int().positive().describe('【必填】商品 id'),
             name: z.string().describe('【必填】商品名称，不能为空'),

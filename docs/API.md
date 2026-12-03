@@ -230,6 +230,8 @@ https://cf-erp.ftyw.workers.dev/api
 
 **201** `{"id":12}`
 
+**422 名称重复**：`{"error":"商品「A」已存在，如需区分规格请在名称后加后缀"}`
+
 ### 3.3 PUT /api/products/:id
 
 **全量替换**。未传的字符串字段会变 `""`，数值字段变 `0`，布尔变 `false`。
@@ -251,6 +253,8 @@ https://cf-erp.ftyw.workers.dev/api
 **库存和期初不能通过这个接口改**，要用 3.5 库存调整。
 
 **200** `{"ok":true}` / **404** `{"error":"商品不存在"}`
+
+**422 名称重复**：改成其他商品已用的名称会返回同样错误。
 
 ### 3.4 DELETE /api/products/:id
 
@@ -505,9 +509,13 @@ https://cf-erp.ftyw.workers.dev/api
 
 **201** `{"id":3}`
 
+**422 名称重复**：同类型下同名会返回 `{"error":"客户「张三」已存在"}`（或「供应商」）。同一名称可以既是客户又是供应商。
+
 ### 7.3 PUT /api/parties/:id
 
 **全量替换**，`name` 必填，其余同 7.2（`type` 不可改）。
+
+**422 名称重复**：改成同类型下已存在的名称会被拒绝。
 
 ### 7.4 DELETE /api/parties/:id
 
@@ -531,9 +539,13 @@ https://cf-erp.ftyw.workers.dev/api
 
 **201** `{"id":5}`
 
+**422 名称重复**：`{"error":"账户名称「现金」已存在"}`
+
 ### 8.3 PUT /api/accounts/:id
 
 全量替换，`name` 必填。改完自动 `recomputeMoney()` 重算余额。
+
+**422 名称重复**：改成其他账户已用的名称会被拒绝。
 
 ### 8.4 DELETE /api/accounts/:id
 

@@ -16,6 +16,8 @@ app.post('/accounts', async (c) => {
   const b = await c.req.json<{ name?: string; opening_balance?: number; note?: string }>()
   const name = (b.name ?? '').trim()
   if (!name) return c.json({ error: '账户名称不能为空' }, 422)
+  const dup = await c.env.DB.prepare('SELECT id FROM accounts WHERE name = ?1').bind(name).first()
+  if (dup) return c.json({ error: `账户名称「${name}」已存在` }, 422)
   const opening = Math.max(0, Number(b.opening_balance) || 0)
   const res = await c.env.DB
     .prepare('INSERT INTO accounts (name, opening_balance, balance, note) VALUES (?1, ?2, ?2, ?3)')
@@ -28,10 +30,13 @@ app.put('/accounts/:id', async (c) => {
   const b = await c.req.json<{ name?: string; opening_balance?: number; note?: string }>()
   const name = (b.name ?? '').trim()
   if (!name) return c.json({ error: '账户名称不能为空' }, 422)
+  const id = Number(c.req.param('id'))
+  const dup = await c.env.DB.prepare('SELECT id FROM accounts WHERE name = ?1 AND id <> ?2').bind(name, id).first()
+  if (dup) return c.json({ error: `账户名称「${name}」已存在` }, 422)
   const opening = Math.max(0, Number(b.opening_balance) || 0)
   const res = await c.env.DB
     .prepare('UPDATE accounts SET name = ?1, opening_balance = ?2, note = ?3 WHERE id = ?4')
-    .bind(name, opening, (b.note ?? '').trim(), Number(c.req.param('id')))
+    .bind(name, opening, (b.note ?? '').trim(), id)
     .run()
   if (!res.meta.changes) return c.json({ error: '账户不存在' }, 404)
   await recomputeMoney(c.env.DB)

@@ -34,6 +34,8 @@ app.post('/products', async (c) => {
   }>()
   const name = (b.name ?? '').trim()
   if (!name) return c.json({ error: '商品名称不能为空' }, 422)
+  const dup = await db.prepare('SELECT id FROM products WHERE name = ?1').bind(name).first()
+  if (dup) return c.json({ error: `商品「${name}」已存在，如需区分规格请在名称后加后缀` }, 422)
   const n = (v: unknown, d = 0) => {
     const x = Number(v)
     return Number.isFinite(x) && x >= 0 ? x : d
@@ -92,6 +94,8 @@ app.put('/products/:id', async (c) => {
   }>()
   const name = (b.name ?? '').trim()
   if (!name) return c.json({ error: '商品名称不能为空' }, 422)
+  const dup = await db.prepare('SELECT id FROM products WHERE name = ?1 AND id <> ?2').bind(name, id).first()
+  if (dup) return c.json({ error: `商品「${name}」已存在，如需区分规格请在名称后加后缀` }, 422)
   const sale_price = Math.max(0, Number(b.sale_price) || 0)
   const low_stock = Math.max(0, Number(b.low_stock) || 0)
   const res = await db

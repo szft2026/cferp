@@ -44,7 +44,7 @@ export function registerAccountTools(server: McpServer) {
     {
       title: '新建结算账户',
       description:
-        '新建结算账户（POST /api/accounts）。【必填】name 账户名称（如"现金"/"微信"/"支付宝"）。【可选】opening_balance 期初余额（≥0，默认 0）、note 备注。返回新账户 id。',
+        '新建结算账户（POST /api/accounts）。【必填】name 账户名称（如"现金"/"微信"/"支付宝"）。【可选】opening_balance 期初余额（≥0，默认 0）、note 备注。⚠ 名称不可重复：与已有账户同名会返回 422「账户名称已存在」，请先用 erp_list_accounts 确认。返回新账户 id。',
       inputSchema: {
         ...accountFields,
         name: z.string().describe('【必填】账户名称，不能为空'),
@@ -59,7 +59,7 @@ export function registerAccountTools(server: McpServer) {
     {
       title: '修改结算账户',
       description:
-        '修改结算账户（PUT /api/accounts/:id，全量替换）。【必填】id、name。⚠ 未传字段会被重置（note 清空、opening_balance 归 0），修改前请先查当前值。修改期初余额后自动重算账户余额。',
+        '修改结算账户（PUT /api/accounts/:id，全量替换）。【必填】id、name。⚠ 名称不可重复：改成其他账户已用的名字会返回 422，请先用 erp_list_accounts 确认。⚠ 未传字段会被重置（note 清空、opening_balance 归 0），修改前请先查当前值。修改期初余额后自动重算账户余额。',
       inputSchema: {
         id: zId,
         ...accountFields,
